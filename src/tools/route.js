@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseDateArg } from "../dates.js";
 
 /**
  * The authenticated rep's route and route-derived views.
@@ -29,6 +30,10 @@ NOTE: This is the primary way to discover locations in Bowimi. The geographic se
       pendingOnly: z.boolean().optional().describe("Only return pending (not yet completed) stops"),
     },
     async ({ includeDetails, groupFilter, textFilter, notVisitedSince, completedOnly, pendingOnly }) => {
+      if (completedOnly && pendingOnly) {
+        throw new Error("completedOnly and pendingOnly are mutually exclusive; set at most one");
+      }
+      const cutoff = notVisitedSince ? parseDateArg(notVisitedSince, "notVisitedSince") : null;
       const stops = await client.getRoute();
       if (!stops?.length) {
         return { content: [{ type: "text", text: "Route is empty." }] };
@@ -79,8 +84,7 @@ NOTE: This is the primary way to discover locations in Bowimi. The geographic se
           s.name?.toLowerCase().includes(tf) || s.address?.toLowerCase().includes(tf)
         );
       }
-      if (notVisitedSince) {
-        const cutoff = new Date(notVisitedSince);
+      if (cutoff) {
         enriched = enriched.filter(s =>
           !s.lastContacted || new Date(s.lastContacted) < cutoff
         );

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseDateArg } from "../dates.js";
 import { jsonResult } from "../result.js";
 
 /**
@@ -76,15 +77,17 @@ LIMITATION: lastContacted is account-wide — it shows when the location was las
     {
       period: z.enum(["this_week", "this_month", "last_week", "last_month", "custom"]).default("this_week"),
       from: z.string().optional().describe("ISO date for custom period start (e.g. 2026-07-01)"),
-      to: z.string().optional().describe("ISO date for custom period end (e.g. 2026-07-31)"),
+      to: z.string().optional().describe("ISO date for custom period end, inclusive (e.g. 2026-07-31). Defaults to now."),
     },
     async ({ period, from, to }) => {
       const now = new Date();
 
       let start, end;
       if (period === "custom") {
-        start = new Date(from);
-        end = to ? new Date(to) : now;
+        if (!from) throw new Error('period "custom" requires from (ISO date, e.g. 2026-07-01)');
+        start = parseDateArg(from, "from");
+        end = to ? parseDateArg(to, "to", { endOfDay: true }) : now;
+        if (start > end) throw new Error(`from (${from}) is after to (${to ?? "now"})`);
       } else {
         const dow = now.getDay(); // 0=Sun
         const monday = new Date(now); monday.setDate(now.getDate() - ((dow + 6) % 7)); monday.setHours(0,0,0,0);

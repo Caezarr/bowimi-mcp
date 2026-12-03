@@ -195,7 +195,7 @@ Delete a location/entity by UUID
 #### `get_route`
 Get the current user's planned stops (My Route) enriched with location details. Returns all stops with: name, address, coordinates, group name, completion status, lastContacted date
 
-**Parameters:** `includeDetails` (default true), `groupFilter` (optional), `textFilter` (optional), `notVisitedSince` (optional), `completedOnly` (optional), `pendingOnly` (optional)
+**Parameters:** `includeDetails` (default true), `groupFilter` (optional), `textFilter` (optional), `notVisitedSince` (optional ISO date, rejected if unparseable), `completedOnly` (optional), `pendingOnly` (optional; mutually exclusive with `completedOnly`)
 
 #### `get_route_summary`
 Fast overview of the current user's route without fetching full location details. Returns: total stop count, completion rate, breakdown by group, list of all groups
@@ -357,7 +357,7 @@ Get today's visit summary: done yesterday, missed yesterday, remaining today
 #### `get_visit_counts`
 Count how many route stops were visited in a given period, based on each location's lastContacted date
 
-**Parameters:** `period` (enum: "this_week" | "this_month" | "last_week" | "last_month" | "custom", default "this_week"), `from` (optional), `to` (optional)
+**Parameters:** `period` (enum: "this_week" | "this_month" | "last_week" | "last_month" | "custom", default "this_week"), `from` (ISO date, required when `period` is "custom"), `to` (optional ISO date, inclusive: a date-only value covers the whole UTC day; defaults to now)
 
 #### `get_insights`
 Get combined insights: visits, tasks, and orders. Optionally filter by userUuid to get stats for a specific rep (useful for managers)
