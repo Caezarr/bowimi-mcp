@@ -11,6 +11,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `llms.txt`: index of the docs, protocol and code for AI assistants and LLM crawlers ([llmstxt.org](https://llmstxt.org)).
 
 ### Fixed
+- `get_visit_counts` with `period: "custom"`: a date-only `to` (e.g. `2026-07-31`) now includes visits made that day (it stopped at midnight); a missing or unparseable `from` and a `from` after `to` now return a clear error instead of a cryptic `Invalid time value` after fetching the whole route.
+- `get_route`: an unparseable `notVisitedSince` is rejected (it silently returned only never-visited stops), as are `completedOnly` and `pendingOnly` set together (always empty).
 - Server no longer crashes at startup with "Tool get_introductions is already registered"; the superseded listing-based variant was removed and the documented survey-based `get_introductions` kept.
 - Reported server version and update check now read the version from `package.json` (was hard-coded to 1.5.1).
 
