@@ -1,0 +1,131 @@
+/**
+ * Test: ISO date argument parsing and the route/visit tools that use it.
+ */
+
+import { describe, it, before, after } from "node:test";
+import assert from "node:assert";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createServer } from "../src/server.js";
+import { parseDateArg } from "../src/dates.js";
+
+describe("parseDateArg", () => {
+  it("parses a date-only value as UTC midnight", () => {
+    assert.strictEqual(parseDateArg("2026-07-01", "from").toISOString(), "2026-07-01T00:00:00.000Z");
+  });
+
+  it("moves a date-only end bound to the last millisecond of the day", () => {
+    assert.strictEqual(
+      parseDateArg("2026-07-31", "to", { endOfDay: true }).toISOString(),
+      "2026-07-31T23:59:59.999Z",
+    );
+  });
+
+  it("keeps an explicit timestamp as given, even for an end bound", () => {
+    assert.strictEqual(
+      parseDateArg("2026-07-31T12:00:00Z", "to", { endOfDay: true }).toISOString(),
+      "2026-07-31T12:00:00.000Z",
+    );
+  });
+
+  it("rejects unparseable input with the field name", () => {
+    assert.throws(() => parseDateArg("last tuesday", "notVisitedSince"), /notVisitedSince must be an ISO 8601 date/);
+  });
+
+  it("rejects impossible calendar dates instead of rolling over", () => {
+    assert.throws(() => parseDateArg("2026-02-30", "from"), /not a valid calendar date/);
+  });
+});
+
+/** Minimal BowimiClient stand-in with a three-stop route. */
+function createRouteClient() {
+  const calls = [];
+  const stops = [
+    { sequence: 1, entityUuid: "a", complete: true, groupName: "Namur" },
+    { sequence: 2, entityUuid: "b", complete: false, groupName: "Namur" },
+    { sequence: 3, entityUuid: "c", complete: false, groupName: "Liège" },
+  ];
+  const entities = {
+    a: { name: "A", lastContacted: "2026-07-31T16:30:00Z" },
+    b: { name: "B", lastContacted: "2026-07-10T09:00:00Z" },
+    c: { name: "C", lastContacted: null },
+  };
+  const client = {
+    version: "v4.6.1",
+    async getRoute() { calls.push("getRoute"); return stops; },
+    async getEntities(uuids) {
+      calls.push("getEntities");
+      return Object.fromEntries(uuids.map((u) => [u, entities[u]]));
+    },
+  };
+  return { client, calls };
+}
+
+describe("date arguments in route and visit tools", () => {
+  let mcp;
+  let mock;
+
+  before(async () => {
+    mock = createRouteClient();
+    const auth = { apiBase: "https://test.invalid/_api", fetch: async () => { throw new Error("network disabled in tests"); } };
+    const server = createServer({ client: mock.client, auth, version: "0.0.0-test" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    mcp = new Client({ name: "test", version: "0.0.0" });
+    await Promise.all([server.connect(serverTransport), mcp.connect(clientTransport)]);
+  });
+
+  after(async () => {
+    await mcp.close();
+  });
+
+  const call = async (name, args) => {
+    mock.calls.length = 0;
+    const res = await mcp.callTool({ name, arguments: args });
+    return { res, text: res.content.map((c) => c.text).join("\n") };
+  };
+
+  it("get_visit_counts includes visits made on the custom end date", async () => {
+    const { res, text } = await call("get_visit_counts", { period: "custom", from: "2026-07-01", to: "2026-07-31" });
+    assert.ok(!res.isError, text);
+    const data = JSON.parse(text);
+    assert.strictEqual(data.visited, 2);
+    assert.strictEqual(data.period, "2026-07-01 → 2026-07-31");
+  });
+
+  it("get_visit_counts requires from for a custom period", async () => {
+    const { res, text } = await call("get_visit_counts", { period: "custom" });
+    assert.strictEqual(res.isError, true);
+    assert.match(text, /requires from/);
+    assert.deepStrictEqual(mock.calls, [], "must fail before fetching the route");
+  });
+
+  it("get_visit_counts rejects an invalid date and an inverted window", async () => {
+    const bad = await call("get_visit_counts", { period: "custom", from: "July 1st" });
+    assert.strictEqual(bad.res.isError, true);
+    assert.match(bad.text, /from must be an ISO 8601 date/);
+
+    const inverted = await call("get_visit_counts", { period: "custom", from: "2026-08-01", to: "2026-07-01" });
+    assert.strictEqual(inverted.res.isError, true);
+    assert.match(inverted.text, /is after to/);
+  });
+
+  it("get_route filters on a valid notVisitedSince", async () => {
+    const { res, text } = await call("get_route", { notVisitedSince: "2026-07-20" });
+    assert.ok(!res.isError, text);
+    const names = JSON.parse(text).stops.map((s) => s.name).sort();
+    assert.deepStrictEqual(names, ["B", "C"]);
+  });
+
+  it("get_route rejects an invalid notVisitedSince instead of returning only never-visited stops", async () => {
+    const { res, text } = await call("get_route", { notVisitedSince: "two weeks ago" });
+    assert.strictEqual(res.isError, true);
+    assert.match(text, /notVisitedSince must be an ISO 8601 date/);
+    assert.deepStrictEqual(mock.calls, []);
+  });
+
+  it("get_route rejects completedOnly together with pendingOnly", async () => {
+    const { res, text } = await call("get_route", { completedOnly: true, pendingOnly: true });
+    assert.strictEqual(res.isError, true);
+    assert.match(text, /mutually exclusive/);
+  });
+});
