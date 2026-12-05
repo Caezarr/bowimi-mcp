@@ -11,6 +11,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `llms.txt`: index of the docs, protocol and code for AI assistants and LLM crawlers ([llmstxt.org](https://llmstxt.org)).
 
 ### Fixed
+- Date arguments (`from`, `to`, `notVisitedSince`) now only accept ISO 8601: `"1"`, `"07/01/2026"` or `"July 1 2026"` were silently read by V8 as 2001-01-01 or a server-local date, and an impossible day inside a timestamp (`2026-02-30T10:00:00Z`) rolled over to March. A timestamp must carry `Z` or an offset; a zone-less one is rejected with a hint instead of being read in the server's timezone.
+- `get_introductions`: `from`/`to` are validated before calling the API. A timestamp was glued to a second time (`2026-07-01T10:00ZT00:00:00Z`), any other string was forwarded as is, and a `from` after `to` returned "no survey responses" instead of an error.
 - `get_visit_counts` with `period: "custom"`: a date-only `to` (e.g. `2026-07-31`) now includes visits made that day (it stopped at midnight); a missing or unparseable `from` and a `from` after `to` now return a clear error instead of a cryptic `Invalid time value` after fetching the whole route.
 - `get_route`: an unparseable `notVisitedSince` is rejected (it silently returned only never-visited stops), as are `completedOnly` and `pendingOnly` set together (always empty).
 - Server no longer crashes at startup with "Tool get_introductions is already registered"; the superseded listing-based variant was removed and the documented survey-based `get_introductions` kept.
