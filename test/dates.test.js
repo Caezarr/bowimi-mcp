@@ -81,6 +81,7 @@ function createRouteClient() {
   const client = {
     version: "v4.6.1",
     async getRoute() { calls.push("getRoute"); return stops; },
+    async querySurveyResponses(body) { calls.push({ querySurveyResponses: body }); return { items: [] }; },
     async getEntities(uuids) {
       calls.push("getEntities");
       return Object.fromEntries(uuids.map((u) => [u, entities[u]]));
@@ -148,6 +149,39 @@ describe("date arguments in route and visit tools", () => {
     const { res, text } = await call("get_route", { notVisitedSince: "two weeks ago" });
     assert.strictEqual(res.isError, true);
     assert.match(text, /notVisitedSince must be an ISO 8601 date/);
+    assert.deepStrictEqual(mock.calls, []);
+  });
+
+  it("get_introductions sends a full-day window built from date-only bounds", async () => {
+    const { res, text } = await call("get_introductions", { from: "2026-07-01", to: "2026-07-31" });
+    assert.ok(!res.isError, text);
+    assert.deepStrictEqual(mock.calls, [{
+      querySurveyResponses: {
+        createdAfter: "2026-07-01T00:00:00.000Z",
+        createdBefore: "2026-07-31T23:59:59.999Z",
+        limit: 100,
+        offset: 0,
+      },
+    }]);
+  });
+
+  it("get_introductions keeps explicit timestamps instead of appending a second time", async () => {
+    const { res, text } = await call("get_introductions", { from: "2026-07-01T08:00:00+02:00", to: "2026-07-01T18:00:00Z" });
+    assert.ok(!res.isError, text);
+    const [{ querySurveyResponses: body }] = /** @type {any[]} */ (mock.calls);
+    assert.strictEqual(body.createdAfter, "2026-07-01T06:00:00.000Z");
+    assert.strictEqual(body.createdBefore, "2026-07-01T18:00:00.000Z");
+  });
+
+  it("get_introductions rejects invalid dates and an inverted window before calling the API", async () => {
+    const bad = await call("get_introductions", { from: "07/01/2026", to: "2026-07-31" });
+    assert.strictEqual(bad.res.isError, true);
+    assert.match(bad.text, /from must be an ISO 8601 date/);
+    assert.deepStrictEqual(mock.calls, []);
+
+    const inverted = await call("get_introductions", { from: "2026-08-01", to: "2026-07-01" });
+    assert.strictEqual(inverted.res.isError, true);
+    assert.match(inverted.text, /is after to/);
     assert.deepStrictEqual(mock.calls, []);
   });
 
