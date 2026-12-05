@@ -284,10 +284,16 @@ Parameters:
       introductionKeywords: z.array(z.string()).default(["introduc", "new product", "nouveau", "nieuw", "geïntroduceerd"]),
     },
     async ({ from, to, userUuid, entityUuid, introductionKeywords }) => {
+      // Validate before calling the API: a timestamp used to be glued to
+      // "T00:00:00Z" ("2026-07-01T10:00ZT00:00:00Z") and garbage was sent as is.
+      const start = parseDateArg(from, "from");
+      const end = parseDateArg(to, "to", { endOfDay: true });
+      if (start > end) throw new Error(`from (${from}) is after to (${to})`);
+
       // Step 1: fetch all survey responses via official paginated endpoint
       const body = {
-        createdAfter: `${from}T00:00:00Z`,
-        createdBefore: `${to}T23:59:59Z`,
+        createdAfter: start.toISOString(),
+        createdBefore: end.toISOString(),
         limit: 100,
         offset: 0,
       };
