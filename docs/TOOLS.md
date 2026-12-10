@@ -201,7 +201,7 @@ Get the current user's planned stops (My Route) enriched with location details. 
 Fast overview of the current user's route without fetching full location details. Returns: total stop count, completion rate, breakdown by group, list of all groups
 
 #### `get_route_stops_with_tasks`
-Return route stops that have at least one pending task. Fetches the full route, checks task status for all stops in parallel batches, and returns only the ones with active tasks — enriched with location name and address
+Return route stops that have at least one pending task. Fetches the full route, checks task status for all stops in parallel batches, and returns only the ones with active tasks — enriched with location name and address. A stop is omitted only when `pendingCount` and `overdueCount` are both numeric zeros; an unknown task-status shape is kept. `includeCompleted: true` returns every stop that has a task-status entry.
 
 **Parameters:** `includeCompleted` (default false)
 
