@@ -2,6 +2,22 @@ import { z } from "zod";
 import { parseDateArg } from "../dates.js";
 
 /**
+ * True only when a task-status payload clearly has no remaining work.
+ * Drop a stop only when pendingCount and overdueCount are both present
+ * numbers and both 0. The real entity/task-status shape is not documented
+ * in this repo; unknown objects must stay visible so we do not hide data.
+ *
+ * @param {any} ts
+ * @returns {boolean}
+ */
+function hasOnlyCompletedTasks(ts) {
+  if (typeof ts !== "object" || ts === null) return false;
+  const { pendingCount, overdueCount } = ts;
+  return typeof pendingCount === "number" && typeof overdueCount === "number"
+    && pendingCount === 0 && overdueCount === 0;
+}
+
+/**
  * The authenticated rep's route and route-derived views.
  *
  * @param {import("@modelcontextprotocol/sdk/server/mcp.js").McpServer} server
@@ -171,7 +187,7 @@ Fetches the full route, checks task status for all stops in parallel batches, an
           const ts = taskMap[s.entityUuid];
           if (!ts) return false;
           if (includeCompleted) return true;
-          return ts.pendingCount > 0 || ts.overdueCount > 0 || (typeof ts === "object" && ts !== null);
+          return !hasOnlyCompletedTasks(ts);
         })
         .map(s => {
           const e = entityMap[s.entityUuid] ?? {};
