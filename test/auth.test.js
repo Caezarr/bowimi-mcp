@@ -93,3 +93,47 @@ describe("Set-Cookie parsing", () => {
     assert.deepStrictEqual(jar, { sid: "abc" });
   });
 });
+
+describe("login()", () => {
+  let originalFetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it("throws a clear error when login-token-details returns non-2xx HTML", async () => {
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("login-with-password")) {
+        return new Response("{}", {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      if (u.includes("login-token-details")) {
+        return new Response("<html>Internal Server Error</html>", {
+          status: 500,
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const auth = sessionAuth();
+    await assert.rejects(
+      () => auth.login(),
+      (err) => {
+        assert.ok(err instanceof Error);
+        assert.strictEqual(
+          err.message,
+          "Login failed (500): <html>Internal Server Error</html>",
+        );
+        return true;
+      },
+    );
+  });
+});

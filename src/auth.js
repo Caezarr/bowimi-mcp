@@ -108,6 +108,10 @@ export class BowimiAuth {
       `${BASE_APP}/api/login-token-details`,
       { method: "QUERY", body: JSON.stringify({}) }
     );
+    if (!r2.ok) {
+      const body = await r2.text();
+      throw new Error(`Login failed (${r2.status}): ${body}`);
+    }
     const tokenDetails = await r2.json();
 
     // Find the target account by subdomain
