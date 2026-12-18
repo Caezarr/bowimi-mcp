@@ -17,6 +17,8 @@ export class BowimiAuth {
     this.cookieJar = {};
     this._token = null;
     this._tokenExpiry = 0;
+    /** @type {Promise<void>|null} */
+    this._pendingTokenPromise = null;
   }
 
   get apiBase() {
@@ -164,18 +166,27 @@ export class BowimiAuth {
     this._tokenExpiry = Date.now() + 4 * 60 * 1000;
   }
 
+  async _acquireToken() {
+    if (!this._token) {
+      await this.login();
+    } else {
+      try {
+        await this._refreshToken();
+      } catch {
+        await this.login();
+      }
+    }
+  }
+
   async getToken() {
     if (this._staticToken) return this._staticToken;
     if (!this._token || Date.now() > this._tokenExpiry) {
-      if (!this._token) {
-        await this.login();
-      } else {
-        try {
-          await this._refreshToken();
-        } catch {
-          await this.login();
-        }
+      if (!this._pendingTokenPromise) {
+        this._pendingTokenPromise = this._acquireToken().finally(() => {
+          this._pendingTokenPromise = null;
+        });
       }
+      await this._pendingTokenPromise;
     }
     return this._token;
   }

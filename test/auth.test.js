@@ -229,3 +229,57 @@ describe("fetch() 401 handling", () => {
     );
   });
 });
+
+describe("getToken() coalescing", () => {
+  let originalFetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it("coalesces parallel getToken() calls onto a single login", async () => {
+    const auth = sessionAuth();
+    let loginPasswordCalls = 0;
+    let tokenRefreshCalls = 0;
+    /** @type {(() => void)|undefined} */
+    let releaseLogin;
+    const gate = new Promise((resolve) => {
+      releaseLogin = resolve;
+    });
+
+    globalThis.fetch = async (url) => {
+      const u = String(url);
+      if (u.includes("login-with-password")) {
+        loginPasswordCalls += 1;
+        await gate;
+        return new Response("{}", { status: 200 });
+      }
+      if (u.includes("login-token-details")) {
+        return Response.json({
+          accounts: [{ subdomain: "acme", accountUuid: "acc-1" }],
+        });
+      }
+      if (u.includes("complete-login")) {
+        return new Response("{}", { status: 200 });
+      }
+      if (u.includes("/_auth/token")) {
+        tokenRefreshCalls += 1;
+        return new Response("shared-token", { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const pending = [auth.getToken(), auth.getToken(), auth.getToken()];
+    assert.ok(releaseLogin, "login gate should be armed");
+    releaseLogin();
+    const tokens = await Promise.all(pending);
+
+    assert.deepStrictEqual(tokens, ["shared-token", "shared-token", "shared-token"]);
+    assert.strictEqual(loginPasswordCalls, 1, "only one login-with-password should run");
+    assert.strictEqual(tokenRefreshCalls, 1, "only one token refresh should run");
+  });
+});
