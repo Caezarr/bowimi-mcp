@@ -199,9 +199,14 @@ export class BowimiAuth {
 
     // Token expired mid-flight
     if (res.status === 401) {
+      // API key mode has no email/password session to refresh.
+      if (this._staticToken) {
+        return res;
+      }
       await this.login();
       const token2 = await this.getToken();
       headers.Authorization = `Bearer ${token2}`;
+      headers.Cookie = this._cookieHeader();
       return fetch(url, { ...opts, headers });
     }
 

@@ -137,3 +137,95 @@ describe("login()", () => {
     );
   });
 });
+
+describe("fetch() 401 handling", () => {
+  let originalFetch;
+
+  beforeEach(() => {
+    originalFetch = globalThis.fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it("returns the 401 response in API key mode without attempting login", async () => {
+    const auth = new BowimiAuth({ subdomain: "acme", apiKey: "key-1" });
+    const calls = [];
+    globalThis.fetch = async (url, opts = {}) => {
+      calls.push({ url: String(url), method: opts.method || "GET" });
+      if (String(url).includes("login") || String(url).includes("/_auth/token")) {
+        return new Response("login should not run", { status: 500 });
+      }
+      return new Response("denied", { status: 401 });
+    };
+
+    const res = await auth.fetch("/users");
+    assert.strictEqual(res.status, 401);
+    assert.strictEqual(await res.text(), "denied");
+    assert.deepStrictEqual(
+      calls.map((c) => c.url),
+      ["https://acme.bowimi.com/_api/users"],
+    );
+  });
+
+  it("retries a session 401 after login with refreshed Authorization and Cookie", async () => {
+    const auth = sessionAuth();
+    auth._token = "stale-token";
+    auth._tokenExpiry = Date.now() + 60_000;
+    auth.cookieJar = { sid: "stale-session" };
+
+    const calls = [];
+    let apiHits = 0;
+    globalThis.fetch = async (url, opts = {}) => {
+      const u = String(url);
+      calls.push({ url: u, headers: { ...(opts.headers || {}) } });
+      if (u.includes("/_api/")) {
+        apiHits += 1;
+        if (apiHits === 1) {
+          return new Response("expired", { status: 401 });
+        }
+        return new Response("ok", { status: 200 });
+      }
+      if (u.includes("login-with-password")) {
+        const headers = new Headers();
+        headers.append("Set-Cookie", "sid=fresh-session; Path=/");
+        return new Response("{}", { status: 200, headers });
+      }
+      if (u.includes("login-token-details")) {
+        return Response.json({
+          accounts: [{ subdomain: "acme", accountUuid: "acc-1" }],
+        });
+      }
+      if (u.includes("complete-login")) {
+        return new Response("{}", { status: 200 });
+      }
+      if (u.includes("/_auth/token")) {
+        return new Response("refreshed-token", { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    const res = await auth.fetch("/users");
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(await res.text(), "ok");
+
+    const apiCalls = calls.filter((c) => c.url.includes("/_api/users"));
+    assert.strictEqual(apiCalls.length, 2);
+    assert.ok(
+      calls.some((c) => c.url.includes("login-with-password")),
+      "session 401 should re-login",
+    );
+
+    const retry = apiCalls[1];
+    assert.strictEqual(retry.headers.Authorization, "Bearer refreshed-token");
+    assert.ok(
+      String(retry.headers.Cookie).includes("sid=fresh-session"),
+      `retry Cookie should use the post-login jar, got: ${retry.headers.Cookie}`,
+    );
+    assert.ok(
+      !String(retry.headers.Cookie).includes("stale-session"),
+      "retry Cookie must not keep the stale session id",
+    );
+  });
+});
