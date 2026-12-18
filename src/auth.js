@@ -25,14 +25,40 @@ export class BowimiAuth {
 
   // ── cookie helpers ──────────────────────────────────────────────────────────
 
+  /**
+   * Split a combined Set-Cookie header into individual cookie strings.
+   * Must not split on the comma in `Expires=Wed, 21 Oct 2026 07:28:00 GMT`.
+   * @param {string} headerValue
+   * @returns {string[]}
+   */
+  _splitSetCookieHeader(headerValue) {
+    if (!headerValue) return [];
+    // Split only on commas that introduce another cookie (`name=`), not the
+    // comma after the day-of-week in an Expires date (`Wed, 21 Oct ...`).
+    return headerValue.split(/,(?=\s*[^=;,\s]+=)/);
+  }
+
+  /**
+   * Parse Set-Cookie header value(s) into a name→value jar.
+   * Accepts an array of individual cookies (from `headers.getSetCookie()`)
+   * or a combined header string.
+   * @param {string|string[]} headerValue
+   * @param {Record<string, string>} [existing]
+   */
   _parseCookies(headerValue, existing = {}) {
     const jar = { ...existing };
-    for (const part of headerValue.split(",")) {
-      const [kv] = part.trim().split(";");
+    const cookies = Array.isArray(headerValue)
+      ? headerValue
+      : this._splitSetCookieHeader(headerValue);
+    for (const cookie of cookies) {
+      if (!cookie) continue;
+      const [kv] = cookie.trim().split(";");
+      if (!kv) continue;
       const eq = kv.indexOf("=");
       if (eq === -1) continue;
       const name = kv.slice(0, eq).trim();
       const value = kv.slice(eq + 1).trim();
+      if (!name) continue;
       jar[name] = value;
     }
     return jar;
@@ -51,9 +77,12 @@ export class BowimiAuth {
       ...(opts.headers || {}),
     };
     const res = await fetch(url, { ...opts, headers });
-    const setCookie = res.headers.get("set-cookie");
-    if (setCookie) {
-      this.cookieJar = this._parseCookies(setCookie, this.cookieJar);
+    const setCookies =
+      typeof res.headers.getSetCookie === "function"
+        ? res.headers.getSetCookie()
+        : this._splitSetCookieHeader(res.headers.get("set-cookie") || "");
+    if (setCookies.length) {
+      this.cookieJar = this._parseCookies(setCookies, this.cookieJar);
     }
     return res;
   }
