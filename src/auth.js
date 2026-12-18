@@ -17,6 +17,8 @@ export class BowimiAuth {
     this.cookieJar = {};
     this._token = null;
     this._tokenExpiry = 0;
+    /** @type {Promise<void>|null} */
+    this._pendingTokenPromise = null;
   }
 
   get apiBase() {
@@ -25,14 +27,40 @@ export class BowimiAuth {
 
   // ── cookie helpers ──────────────────────────────────────────────────────────
 
+  /**
+   * Split a combined Set-Cookie header into individual cookie strings.
+   * Must not split on the comma in `Expires=Wed, 21 Oct 2026 07:28:00 GMT`.
+   * @param {string} headerValue
+   * @returns {string[]}
+   */
+  _splitSetCookieHeader(headerValue) {
+    if (!headerValue) return [];
+    // Split only on commas that introduce another cookie (`name=`), not the
+    // comma after the day-of-week in an Expires date (`Wed, 21 Oct ...`).
+    return headerValue.split(/,(?=\s*[^=;,\s]+=)/);
+  }
+
+  /**
+   * Parse Set-Cookie header value(s) into a name→value jar.
+   * Accepts an array of individual cookies (from `headers.getSetCookie()`)
+   * or a combined header string.
+   * @param {string|string[]} headerValue
+   * @param {Record<string, string>} [existing]
+   */
   _parseCookies(headerValue, existing = {}) {
     const jar = { ...existing };
-    for (const part of headerValue.split(",")) {
-      const [kv] = part.trim().split(";");
+    const cookies = Array.isArray(headerValue)
+      ? headerValue
+      : this._splitSetCookieHeader(headerValue);
+    for (const cookie of cookies) {
+      if (!cookie) continue;
+      const [kv] = cookie.trim().split(";");
+      if (!kv) continue;
       const eq = kv.indexOf("=");
       if (eq === -1) continue;
       const name = kv.slice(0, eq).trim();
       const value = kv.slice(eq + 1).trim();
+      if (!name) continue;
       jar[name] = value;
     }
     return jar;
@@ -51,9 +79,12 @@ export class BowimiAuth {
       ...(opts.headers || {}),
     };
     const res = await fetch(url, { ...opts, headers });
-    const setCookie = res.headers.get("set-cookie");
-    if (setCookie) {
-      this.cookieJar = this._parseCookies(setCookie, this.cookieJar);
+    const setCookies =
+      typeof res.headers.getSetCookie === "function"
+        ? res.headers.getSetCookie()
+        : this._splitSetCookieHeader(res.headers.get("set-cookie") || "");
+    if (setCookies.length) {
+      this.cookieJar = this._parseCookies(setCookies, this.cookieJar);
     }
     return res;
   }
@@ -79,6 +110,10 @@ export class BowimiAuth {
       `${BASE_APP}/api/login-token-details`,
       { method: "QUERY", body: JSON.stringify({}) }
     );
+    if (!r2.ok) {
+      const body = await r2.text();
+      throw new Error(`Login failed (${r2.status}): ${body}`);
+    }
     const tokenDetails = await r2.json();
 
     // Find the target account by subdomain
@@ -131,18 +166,27 @@ export class BowimiAuth {
     this._tokenExpiry = Date.now() + 4 * 60 * 1000;
   }
 
+  async _acquireToken() {
+    if (!this._token) {
+      await this.login();
+    } else {
+      try {
+        await this._refreshToken();
+      } catch {
+        await this.login();
+      }
+    }
+  }
+
   async getToken() {
     if (this._staticToken) return this._staticToken;
     if (!this._token || Date.now() > this._tokenExpiry) {
-      if (!this._token) {
-        await this.login();
-      } else {
-        try {
-          await this._refreshToken();
-        } catch {
-          await this.login();
-        }
+      if (!this._pendingTokenPromise) {
+        this._pendingTokenPromise = this._acquireToken().finally(() => {
+          this._pendingTokenPromise = null;
+        });
       }
+      await this._pendingTokenPromise;
     }
     return this._token;
   }
@@ -166,9 +210,14 @@ export class BowimiAuth {
 
     // Token expired mid-flight
     if (res.status === 401) {
+      // API key mode has no email/password session to refresh.
+      if (this._staticToken) {
+        return res;
+      }
       await this.login();
       const token2 = await this.getToken();
       headers.Authorization = `Bearer ${token2}`;
+      headers.Cookie = this._cookieHeader();
       return fetch(url, { ...opts, headers });
     }
 
