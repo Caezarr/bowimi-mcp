@@ -11,6 +11,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - `llms.txt`: index of the docs, protocol and code for AI assistants and LLM crawlers ([llmstxt.org](https://llmstxt.org)).
 
 ### Fixed
+- Path IDs interpolated into Bowimi API URLs are now `encodeURIComponent()`-encoded so values containing `/`, `?`, `#`, or `%` cannot break or traverse the path. `queryLocations` passes `fields` via query params instead of raw string interpolation.
+- Whitespace-only API success bodies parse as `null`. Error JSON that is `null`, a primitive, or `{ Message }` without `ErrorType` is mapped without relying on a caught `TypeError`.
 - Session auth now reads `Set-Cookie` via `headers.getSetCookie()` (with comma-safe fallback) so an `Expires=Wed, 21 Oct ...` date no longer splits extra cookies.
 - Email/password login now checks HTTP status on `login-token-details` before parsing JSON, so a 500 HTML page surfaces as `Login failed (status): body` instead of a JSON parse error.
 - `fetch()` no longer tries email/password re-login on 401 in API key mode; session 401 retries now refresh both `Authorization` and `Cookie`.
