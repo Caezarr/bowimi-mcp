@@ -119,11 +119,11 @@ export class BowimiClient {
   }
 
   updateUser(userUuid, data) {
-    return this._patch(`users/${userUuid}`, data);
+    return this._patch(`users/${encodeURIComponent(userUuid)}`, data);
   }
 
   deleteUser(userUuid) {
-    return this._delete(`users/${userUuid}`);
+    return this._delete(`users/${encodeURIComponent(userUuid)}`);
   }
 
   // ── Tags ───────────────────────────────────────────────────────────────────
@@ -144,11 +144,11 @@ export class BowimiClient {
   }
 
   updateTag(tagUuid, data) {
-    return this._patch(`tags/${tagUuid}`, data);
+    return this._patch(`tags/${encodeURIComponent(tagUuid)}`, data);
   }
 
   deleteTag(tagUuid) {
-    return this._delete(`tags/${tagUuid}`);
+    return this._delete(`tags/${encodeURIComponent(tagUuid)}`);
   }
 
   // ── Tag groups ─────────────────────────────────────────────────────────────
@@ -162,11 +162,11 @@ export class BowimiClient {
   }
 
   updateTagGroup(tagGroupUuid, data) {
-    return this._patch(`tag-groups/${tagGroupUuid}`, data);
+    return this._patch(`tag-groups/${encodeURIComponent(tagGroupUuid)}`, data);
   }
 
   deleteTagGroup(tagGroupUuid) {
-    return this._delete(`tag-groups/${tagGroupUuid}`);
+    return this._delete(`tag-groups/${encodeURIComponent(tagGroupUuid)}`);
   }
 
   // ── Roles ─────────────────────────────────────────────────────────────────
@@ -180,11 +180,11 @@ export class BowimiClient {
   }
 
   updateRole(roleUuid, data) {
-    return this._patch(`roles/${roleUuid}`, data);
+    return this._patch(`roles/${encodeURIComponent(roleUuid)}`, data);
   }
 
   deleteRole(roleUuid) {
-    return this._delete(`roles/${roleUuid}`);
+    return this._delete(`roles/${encodeURIComponent(roleUuid)}`);
   }
 
   // ── Teams ─────────────────────────────────────────────────────────────────
@@ -198,23 +198,23 @@ export class BowimiClient {
   }
 
   updateTeam(teamUuid, data) {
-    return this._patch(`teams/${teamUuid}`, data);
+    return this._patch(`teams/${encodeURIComponent(teamUuid)}`, data);
   }
 
   deleteTeam(teamUuid) {
-    return this._delete(`teams/${teamUuid}`);
+    return this._delete(`teams/${encodeURIComponent(teamUuid)}`);
   }
 
   getTeamMembers(teamUuid) {
-    return this._get(`teams/${teamUuid}/members`);
+    return this._get(`teams/${encodeURIComponent(teamUuid)}/members`);
   }
 
   addTeamMember(teamUuid, userUuid) {
-    return this._post(`teams/${teamUuid}/members`, { userUuid });
+    return this._post(`teams/${encodeURIComponent(teamUuid)}/members`, { userUuid });
   }
 
   removeTeamMember(teamUuid, userUuid) {
-    return this._delete(`teams/${teamUuid}/members/${userUuid}`);
+    return this._delete(`teams/${encodeURIComponent(teamUuid)}/members/${encodeURIComponent(userUuid)}`);
   }
 
   // ── Attributes ────────────────────────────────────────────────────────────
@@ -224,11 +224,11 @@ export class BowimiClient {
   }
 
   getEntityAttributes(entityUuid) {
-    return this._get(`entity/${entityUuid}/attributes`);
+    return this._get(`entity/${encodeURIComponent(entityUuid)}/attributes`);
   }
 
   setEntityAttributes(entityUuid, attributes) {
-    return this._patch(`entity/${entityUuid}/attributes`, { attributes });
+    return this._patch(`entity/${encodeURIComponent(entityUuid)}/attributes`, { attributes });
   }
 
   queryEntityAttributes(body) {
@@ -282,11 +282,11 @@ export class BowimiClient {
   }
 
   updateLocation(entityUuid, data) {
-    return this._patch(`locations/${entityUuid}`, data);
+    return this._patch(`locations/${encodeURIComponent(entityUuid)}`, data);
   }
 
   deleteLocation(entityUuid) {
-    return this._delete(`locations/${entityUuid}`);
+    return this._delete(`locations/${encodeURIComponent(entityUuid)}`);
   }
 
   // ── Tasks ──────────────────────────────────────────────────────────────────
@@ -303,11 +303,11 @@ export class BowimiClient {
   }
 
   updateTask(taskUuid, data) {
-    return this._patch(`tasks/${taskUuid}`, data);
+    return this._patch(`tasks/${encodeURIComponent(taskUuid)}`, data);
   }
 
   deleteTask(taskUuid) {
-    return this._delete(`tasks/${taskUuid}`);
+    return this._delete(`tasks/${encodeURIComponent(taskUuid)}`);
   }
 
   // ── Orders ─────────────────────────────────────────────────────────────────
@@ -338,11 +338,11 @@ export class BowimiClient {
   }
 
   updateOrder(orderUuid, data) {
-    return this._patch(`orders/${orderUuid}`, data);
+    return this._patch(`orders/${encodeURIComponent(orderUuid)}`, data);
   }
 
   deleteOrder(orderUuid) {
-    return this._delete(`orders/${orderUuid}`);
+    return this._delete(`orders/${encodeURIComponent(orderUuid)}`);
   }
 
   // ── Products ───────────────────────────────────────────────────────────────
@@ -367,11 +367,11 @@ export class BowimiClient {
   }
 
   updateProduct(productUuid, data) {
-    return this._patch(`products/${productUuid}`, data);
+    return this._patch(`products/${encodeURIComponent(productUuid)}`, data);
   }
 
   deleteProduct(productUuid) {
-    return this._delete(`products/${productUuid}`);
+    return this._delete(`products/${encodeURIComponent(productUuid)}`);
   }
 
   queryProductCases(body) {
@@ -396,11 +396,11 @@ export class BowimiClient {
   }
 
   updateCompany(entityUuid, data) {
-    return this._patch(`companies/${entityUuid}`, data);
+    return this._patch(`companies/${encodeURIComponent(entityUuid)}`, data);
   }
 
   deleteCompany(entityUuid) {
-    return this._delete(`companies/${entityUuid}`);
+    return this._delete(`companies/${encodeURIComponent(entityUuid)}`);
   }
 
   // ── Contacts ───────────────────────────────────────────────────────────────
@@ -435,7 +435,7 @@ export class BowimiClient {
    * @param {string} surveyUuid
    */
   getSurvey(surveyUuid) {
-    return this._get(`survey/${surveyUuid}`);
+    return this._get(`survey/${encodeURIComponent(surveyUuid)}`);
   }
 
   /**
@@ -443,7 +443,7 @@ export class BowimiClient {
    * @param {string} surveyUuid
    */
   getSurveyQuestions(surveyUuid) {
-    return this._get(`surveys/${surveyUuid}/questions`);
+    return this._get(`surveys/${encodeURIComponent(surveyUuid)}/questions`);
   }
 
   /**
@@ -463,7 +463,7 @@ export class BowimiClient {
    * @param {string} responseUuid
    */
   getSurveyResponseAnswers(responseUuid) {
-    return this._get(`survey-responses/${responseUuid}/answers`);
+    return this._get(`survey-responses/${encodeURIComponent(responseUuid)}/answers`);
   }
 
   /**
@@ -471,7 +471,7 @@ export class BowimiClient {
    * @param {string} responseUuid
    */
   getVisitFromResponse(responseUuid) {
-    return this._get(`visit/from-response/${responseUuid}`);
+    return this._get(`visit/from-response/${encodeURIComponent(responseUuid)}`);
   }
 
   /**
@@ -480,7 +480,7 @@ export class BowimiClient {
    * @param {string} fields  comma-separated field list
    */
   queryLocations(body, fields = "entityUuid,name,address") {
-    return this._query(`locations?fields=${fields}`, body);
+    return this._query("locations", body, { fields });
   }
 
   /**
@@ -517,7 +517,7 @@ export class BowimiClient {
    * @param {string} entityUuid
    */
   getEntityContactUuids(entityUuid) {
-    return this._get(`entity/${entityUuid}/contact`);
+    return this._get(`entity/${encodeURIComponent(entityUuid)}/contact`);
   }
 
   /**

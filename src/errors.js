@@ -40,11 +40,18 @@ export function toApiError(path, status, text) {
   let errorType;
   try {
     const j = JSON.parse(text);
-    if (j.ErrorType && j.Message) {
-      detail = `${j.ErrorType}: ${j.Message}`;
-      errorType = j.ErrorType;
+    if (j && typeof j === "object") {
+      if (j.ErrorType && j.Message) {
+        detail = `${j.ErrorType}: ${j.Message}`;
+        errorType = j.ErrorType;
+      } else if (j.Message) {
+        detail = String(j.Message);
+      } else {
+        detail = j.message || JSON.stringify(j);
+      }
     } else {
-      detail = j.message || JSON.stringify(j);
+      // JSON null / primitive: keep the raw body rather than throwing on property access.
+      detail = text;
     }
   } catch {}
   return new BowimiApiError(path, status, detail, errorType);
@@ -57,7 +64,7 @@ export function toApiError(path, status, text) {
  * @returns {any} Parsed payload, raw text if not JSON, or null if empty.
  */
 export function parseSuccessBody(text) {
-  if (!text) return null;
+  if (!text || !text.trim()) return null;
   try {
     const parsed = JSON.parse(text);
     if (parsed && typeof parsed === "object" && "Data" in parsed) {
