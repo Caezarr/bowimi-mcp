@@ -299,13 +299,17 @@ Parameters:
       };
       if (entityUuid) body.entityUuids = [entityUuid];
 
-      // Paginate through all responses
+      // Paginate by offset. `page.next` is not a QUERY body (it may be a URL
+      // or a cursor without createdAfter/createdBefore), so it cannot be
+      // passed back to querySurveyResponses. Stop on a short page so a
+      // sticky `next` with empty items cannot loop.
       let responses = [];
-      let page = await client.querySurveyResponses(body);
-      responses.push(...(page.items || []));
-      while (page.next && responses.length < 500) {
-        page = await client.querySurveyResponses(page.next);
-        responses.push(...(page.items || []));
+      while (responses.length < 500) {
+        const page = await client.querySurveyResponses({ ...body });
+        const items = page?.items || [];
+        responses.push(...items);
+        if (items.length < body.limit) break;
+        body.offset += body.limit;
       }
 
       // Filter by userUuid client-side (API doesn't support userUuid filter on survey-responses)
