@@ -82,6 +82,7 @@ function createRouteClient() {
     version: "v4.6.1",
     async getRoute() { calls.push("getRoute"); return stops; },
     async querySurveyResponses(body) { calls.push({ querySurveyResponses: body }); return { items: [] }; },
+    async getActivity(filter) { calls.push({ getActivity: filter }); return { items: [] }; },
     async getEntities(uuids) {
       calls.push("getEntities");
       return Object.fromEntries(uuids.map((u) => [u, entities[u]]));
@@ -189,5 +190,27 @@ describe("date arguments in route and visit tools", () => {
     const { res, text } = await call("get_route", { completedOnly: true, pendingOnly: true });
     assert.strictEqual(res.isError, true);
     assert.match(text, /mutually exclusive/);
+  });
+
+  it("get_activity rejects an invalid from before calling the API", async () => {
+    const { res, text } = await call("get_activity", { from: "July 1st" });
+    assert.strictEqual(res.isError, true);
+    assert.match(text, /from must be an ISO 8601 date/);
+    assert.deepStrictEqual(mock.calls, []);
+  });
+
+  it("get_activity rejects an inverted from/to window", async () => {
+    const { res, text } = await call("get_activity", { from: "2026-08-01", to: "2026-07-01" });
+    assert.strictEqual(res.isError, true);
+    assert.match(text, /is after to/);
+    assert.deepStrictEqual(mock.calls, []);
+  });
+
+  it("get_activity forwards a valid ISO from/to to the client", async () => {
+    const { res, text } = await call("get_activity", { from: "2026-07-01", to: "2026-07-31" });
+    assert.ok(!res.isError, text);
+    assert.deepStrictEqual(mock.calls, [{
+      getActivity: { _type: "all", from: "2026-07-01", to: "2026-07-31", limit: 50 },
+    }]);
   });
 });
