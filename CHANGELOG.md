@@ -12,6 +12,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - `get_introductions` now paginates survey responses by incrementing `offset` while keeping `createdAfter` / `createdBefore` (and `entityUuids`). Passing `page.next` as the next QUERY body dropped those filters and could loop forever when `next` stayed set on an empty page.
+- `get_introductions` now reads location names from the UUID-keyed map that `getEntities` returns. It previously iterated that payload as an array, so `locationName` always fell back to the raw UUID.
 - Path IDs interpolated into Bowimi API URLs are now `encodeURIComponent()`-encoded so values containing `/`, `?`, `#`, or `%` cannot break or traverse the path. `queryLocations` passes `fields` via query params instead of raw string interpolation.
 - Whitespace-only API success bodies parse as `null`. Error JSON that is `null`, a primitive, or `{ Message }` without `ErrorType` is mapped without relying on a caught `TypeError`.
 - Session auth now reads `Set-Cookie` via `headers.getSetCookie()` (with comma-safe fallback) so an `Expires=Wed, 21 Oct ...` date no longer splits extra cookies.

@@ -345,9 +345,18 @@ Parameters:
       const entityMap = {};
       if (entityUuids.length) {
         try {
+          // getEntities returns a UUID-keyed map (see get_route / fixtures),
+          // not an array. Treat both shapes so location names still resolve.
           const entities = await client.getEntities(entityUuids);
-          for (const e of (Array.isArray(entities) ? entities : [])) {
-            entityMap[e.entityUuid || e.uuid] = e.name || e.entityUuid;
+          if (Array.isArray(entities)) {
+            for (const e of entities) {
+              const id = e?.entityUuid || e?.uuid;
+              if (id) entityMap[id] = e.name || id;
+            }
+          } else if (entities && typeof entities === "object") {
+            for (const [id, e] of Object.entries(entities)) {
+              entityMap[id] = (e && typeof e === "object" && e.name) ? e.name : id;
+            }
           }
         } catch {}
       }

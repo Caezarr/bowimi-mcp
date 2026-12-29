@@ -135,3 +135,48 @@ describe("get_introductions pagination", () => {
     await mcp.close();
   });
 });
+
+describe("get_introductions location names", () => {
+  it("resolves locationName from the UUID-keyed map that getEntities returns", async () => {
+    const mock = createIntroductionsClient({
+      pages: [
+        {
+          items: [{
+            createdAt: "2026-07-15T12:00:00.000Z",
+            entityUuid: "loc-cafe",
+            responseUuid: "resp-1",
+            surveyUuid: "survey-1",
+            userUuid: "user-1",
+            verified: true,
+          }],
+          next: null,
+          total: 1,
+        },
+      ],
+      // Same shape as fixtures.query.locations / get_route enrichment.
+      entities: {
+        "loc-cafe": { name: "Café Central", address: "1 Rue A" },
+      },
+    });
+
+    const auth = { apiBase: "https://test.invalid/_api", fetch: async () => { throw new Error("network disabled in tests"); } };
+    const server = createServer({ client: mock.client, auth, version: "0.0.0-test" });
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcp = new Client({ name: "test", version: "0.0.0" });
+    await Promise.all([server.connect(serverTransport), mcp.connect(clientTransport)]);
+
+    const res = await mcp.callTool({
+      name: "get_introductions",
+      arguments: { from: "2026-07-01", to: "2026-07-31" },
+    });
+    const text = res.content.map((c) => c.text).join("\n");
+    assert.ok(!res.isError, text);
+    const data = JSON.parse(text);
+    assert.strictEqual(data.by_location[0].locationName, "Café Central");
+    assert.strictEqual(data.details[0].locationName, "Café Central");
+    assert.notStrictEqual(data.details[0].locationName, "loc-cafe");
+
+    await mcp.close();
+  });
+});
+
