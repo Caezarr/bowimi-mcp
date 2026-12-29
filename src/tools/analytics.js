@@ -183,8 +183,15 @@ Use this for a weekly overview before a team meeting or to send a summary.`,
         client.listUsers(),
       ]);
 
+      const stopList = Array.isArray(stops) ? stops : [];
+      const userList = Array.isArray(users)
+        ? users
+        : Array.isArray(users?.items)
+          ? users.items
+          : [];
+
       // Enrich stops with entity details
-      const uuids = stops.map(s => s.entityUuid);
+      const uuids = stopList.map(s => s.entityUuid);
       const entityMap = {};
       for (let i = 0; i < uuids.length; i += 50) {
         Object.assign(entityMap, await client.getEntities(uuids.slice(i, i + 50)));
@@ -193,7 +200,7 @@ Use this for a weekly overview before a team meeting or to send a summary.`,
       // Count visits this week per group
       const visitedThisWeek = [];
       const coldStops = []; // not visited in 90+ days
-      for (const s of stops) {
+      for (const s of stopList) {
         const e = entityMap[s.entityUuid] ?? {};
         const lc = e.lastContacted ? new Date(e.lastContacted) : null;
         const entry = {
@@ -216,7 +223,7 @@ Use this for a weekly overview before a team meeting or to send a summary.`,
 
       // Per-user task/order stats
       const repStats = await Promise.all(
-        users.map(async u => {
+        userList.map(async u => {
           const [t, o] = await Promise.all([
             client.getTaskSummary(u.userUuid).catch(() => null),
             client.getOrderSummary(u.userUuid).catch(() => null),
@@ -225,12 +232,13 @@ Use this for a weekly overview before a team meeting or to send a summary.`,
         })
       );
 
+      const stopCount = stopList.length;
       const report = {
         week: weekLabel,
         visits: {
-          total_route_stops: stops.length,
+          total_route_stops: stopCount,
           visited_this_week: visitedThisWeek.length,
-          visit_rate_pct: Math.round((visitedThisWeek.length / stops.length) * 100),
+          visit_rate_pct: stopCount ? Math.round((visitedThisWeek.length / stopCount) * 100) : 0,
           by_group: Object.entries(visitsByGroup)
             .sort((a, b) => b[1] - a[1])
             .map(([group, count]) => ({ group, count })),
@@ -247,7 +255,7 @@ Use this for a weekly overview before a team meeting or to send a summary.`,
         },
         cold_stops: {
           count: coldStops.length,
-          pct_of_route: Math.round((coldStops.length / stops.length) * 100),
+          pct_of_route: stopCount ? Math.round((coldStops.length / stopCount) * 100) : 0,
           stops: coldStops,
         },
         today: visitSummary,
@@ -299,13 +307,17 @@ Parameters:
       };
       if (entityUuid) body.entityUuids = [entityUuid];
 
-      // Paginate through all responses
+      // Paginate by offset. `page.next` is not a QUERY body (it may be a URL
+      // or a cursor without createdAfter/createdBefore), so it cannot be
+      // passed back to querySurveyResponses. Stop on a short page so a
+      // sticky `next` with empty items cannot loop.
       let responses = [];
-      let page = await client.querySurveyResponses(body);
-      responses.push(...(page.items || []));
-      while (page.next && responses.length < 500) {
-        page = await client.querySurveyResponses(page.next);
-        responses.push(...(page.items || []));
+      while (responses.length < 500) {
+        const page = await client.querySurveyResponses({ ...body });
+        const items = page?.items || [];
+        responses.push(...items);
+        if (items.length < body.limit) break;
+        body.offset += body.limit;
       }
 
       // Filter by userUuid client-side (API doesn't support userUuid filter on survey-responses)
@@ -341,9 +353,18 @@ Parameters:
       const entityMap = {};
       if (entityUuids.length) {
         try {
+          // getEntities returns a UUID-keyed map (see get_route / fixtures),
+          // not an array. Treat both shapes so location names still resolve.
           const entities = await client.getEntities(entityUuids);
-          for (const e of (Array.isArray(entities) ? entities : [])) {
-            entityMap[e.entityUuid || e.uuid] = e.name || e.entityUuid;
+          if (Array.isArray(entities)) {
+            for (const e of entities) {
+              const id = e?.entityUuid || e?.uuid;
+              if (id) entityMap[id] = e.name || id;
+            }
+          } else if (entities && typeof entities === "object") {
+            for (const [id, e] of Object.entries(entities)) {
+              entityMap[id] = (e && typeof e === "object" && e.name) ? e.name : id;
+            }
           }
         } catch {}
       }

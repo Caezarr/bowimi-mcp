@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseDateArg } from "../dates.js";
 import { jsonResult } from "../result.js";
 import { offsetParam, limitParam } from "../schemas.js";
 
@@ -45,6 +46,11 @@ Each record has: activityId, date, snowDay, userUuid, entityUuid, details._type,
       const filter = { _type: type };
       if (entityUuid) filter.entityUuid = entityUuid;
       if (userUuid) filter.userUuid = userUuid;
+      const start = from ? parseDateArg(from, "from") : null;
+      const end = to ? parseDateArg(to, "to", { endOfDay: true }) : null;
+      if (start && end && start > end) throw new Error(`from (${from}) is after to (${to})`);
+      // Forward the original strings: the activity endpoint documents date-only
+      // values (e.g. 2026-07-01), and rewriting them to timestamps is untested.
       if (from) filter.from = from;
       if (to) filter.to = to;
       if (snowDay) filter.snowDay = snowDay;
